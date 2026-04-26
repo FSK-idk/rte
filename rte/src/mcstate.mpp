@@ -1,0 +1,171 @@
+export module rte.mcstate;
+
+import std;
+import rte.types;
+import rte.calc;
+
+export
+namespace rte {
+
+template <RandomGenerator R = DefaultRandomGenerator>
+struct MonteCarloState {
+    std::reference_wrapper<MediaSystem const> system_;
+    std::reference_wrapper<BoundaryFunction const> boundary_;
+    Type curr_type_;
+    u64 curr_index_;
+    f64 curr_z_;
+    f64 curr_nu_;
+    u64 curr_step_;
+
+    std::vector<f64> result_add_;
+    std::vector<f64> result_mult_;
+
+    MonteCarloState(MediaSystem const& system, BoundaryFunction const& boundary, Type type, f64 z, f64 nu, u64 N)
+        : system_(system)
+        , boundary_(boundary)
+        , curr_type_(type)
+        , curr_index_(system_.get().index(z, nu))
+        , curr_z_(z)
+        , curr_nu_(nu)
+        , curr_step_(N)
+        , result_add_(N+1, 0)
+        , result_mult_(N+1, 1)
+    {}
+
+    auto reset(MediaSystem const& system, BoundaryFunction const& boundary, Type type, f64 z, f64 nu, u64 N) -> void {
+        system_ = system;
+        boundary_ = boundary;
+        curr_type_ = type;
+        curr_index_ = system_.get().index(z, nu);
+        curr_z_ = z;
+        curr_nu_ = nu;
+        curr_step_ = N;
+        result_add_.assign(N+1, 0);
+        result_mult_.assign(N+1, 1);
+    };
+
+    [[nodiscard]] auto currStep() const -> u64  { return curr_step_; }
+    [[nodiscard]] auto currType() const -> Type { return curr_type_; }
+
+    [[nodiscard]] auto currIndex() const -> u64 { return curr_index_; }
+    [[nodiscard]] auto currZ()     const -> f64 { return curr_z_; }
+    [[nodiscard]] auto currNu()    const -> f64 { return curr_nu_; }
+
+    [[nodiscard]] auto prevIndex() const -> u64 { return currNu() > 0 ? currIndex()-1 : currIndex()+1; }
+    [[nodiscard]] auto prevZ()     const -> f64 { return system_.get().z(currNu() > 0 ? currIndex() - 1 : currIndex()); }
+    [[nodiscard]] auto prevNu()    const -> f64 { return calc::refractionCosine(currNu(), currKappa(), prevKappa()); }
+
+    [[nodiscard]] auto currKappa() const -> f64 { return system_.get().kappa(currIndex()); }
+    [[nodiscard]] auto currMu()    const -> f64 { return system_.get().mu(currIndex()); }
+    [[nodiscard]] auto currSigma() const -> f64 { return system_.get().sigma(currIndex()); }
+
+    [[nodiscard]] auto prevKappa() const -> f64 { return system_.get().kappa(prevIndex()); }
+    [[nodiscard]] auto prevMu()    const -> f64 { return system_.get().mu(prevIndex()); }
+    [[nodiscard]] auto prevSigma() const -> f64 { return system_.get().sigma(prevIndex()); }
+
+    template <Type typeT>
+    [[nodiscard]] auto evalJ(f64 z, f64 nu)   const -> f64 { return system_.get().emission(currIndex()).template j<typeT>()(z, nu); }
+
+    template <Type typeT>
+    [[nodiscard]] auto boundaryValue() const -> f64 { return boundary_.get().h<typeT>()(currNu()); }
+
+    template <Type typeT>
+    [[nodiscard]] auto polarizedReflection()   const -> f64 {
+        if constexpr (typeT == Type::e1) { return calc::pPolarizedReflection(currNu(), currKappa(), prevNu(), prevKappa()); }
+        else                             { return calc::sPolarizedReflection(currNu(), currKappa(), prevNu(), prevKappa()); }
+    }
+
+    template <Type typeT>
+    [[nodiscard]] auto polarizedTransmission2() const -> f64 {
+        if constexpr (typeT == Type::e1) { return calc::pPolarizedTransmission2(currNu(), currKappa(), prevNu(), prevKappa()); }
+        else                             { return calc::sPolarizedTransmission2(currNu(), currKappa(), prevNu(), prevKappa()); }
+    }
+
+    [[nodiscard]] auto isBoundary() const -> bool { return system_.get().isBoundary(currNu(), prevZ()); }
+
+    [[nodiscard]] auto refractionChoice() const -> bool { return calc::refractionChoice<R>(currZ(), currNu(), currMu(), prevZ()); }
+
+    template <Type typeT>
+    [[nodiscard]] auto reflectionChoice() const -> bool { return calc::reflectionChoice<R>(prevNu(), polarizedReflection<typeT>()); }
+
+    template <Type typeT>
+    [[nodiscard]] auto componentChangeChoice(f64 const rand_nu) const -> bool { return calc::componentChangeChoice<typeT, R>(system_.get().phase(currIndex()), currNu(), rand_nu); }
+
+    [[nodiscard]] auto randomZ()   const -> f64 { return calc::randomZ<R>(currZ(), currNu(), currMu(), prevZ()); }
+
+    template <Type typeT>
+    [[nodiscard]] auto randomNu() const -> f64 { return calc::randomNu<typeT, R>(system_.get().phase(currIndex()), currNu()); }
+
+    [[nodiscard]] auto makeStep() -> bool {
+        if (currType() == Type::e1) { return handleStep<Type::e1>(); }
+        else                        { return handleStep<Type::e2>(); }
+    }
+
+    template <Type typeT>
+    [[nodiscard]] auto handleStep() -> bool {
+        u64 curr_step = currStep();
+        if (curr_step == 0) {
+            if (refractionChoice()) {
+                if (reflectionChoice<typeT>()) {
+                    return false;
+                }
+                if (isBoundary()) {
+                    result_add_[curr_step] = boundaryValue<typeT>();
+                    return false;
+                }
+                return false;
+            }
+            f64 curr_nu = currNu();
+            f64 curr_mu = currMu();
+            f64 rand_z = randomZ();
+            f64 rand_j = evalJ<typeT>(rand_z, curr_nu);
+            result_add_[curr_step] = rand_j / curr_mu;
+            return false;
+        }
+        if (refractionChoice()) {
+            if (reflectionChoice<typeT>()) {
+                curr_z_ = prevZ();
+                curr_nu_ = -curr_nu_;
+                --curr_step_;
+                return true;
+            }
+            if (isBoundary()) {
+                result_add_[curr_step] = boundaryValue<typeT>();
+                return false;
+            }
+            u64 prev_index = prevIndex();
+            f64 prev_z = prevZ();
+            f64 prev_nu = prevNu();
+            curr_index_ = prev_index;
+            curr_z_ = prev_z;
+            curr_nu_ = prev_nu;
+            --curr_step_;
+            return true;
+        }
+        f64 curr_nu = currNu();
+        f64 curr_mu = currMu();
+        f64 curr_sigma = currSigma();
+        f64 rand_z = randomZ();
+        f64 rand_nu = randomNu<typeT>();
+        f64 rand_j = evalJ<typeT>(rand_z, curr_nu);
+        if (componentChangeChoice<typeT>(rand_nu)) {
+            curr_type_ = (typeT == Type::e1 ? Type::e2 : Type::e1);
+        }
+        result_add_[curr_step] = rand_j / curr_mu;
+        result_mult_[curr_step] = curr_sigma / curr_mu;
+        curr_z_ = rand_z;
+        curr_nu_ = rand_nu;
+        --curr_step_;
+        return true;
+    }
+
+    [[nodiscard]] auto calc() -> f64 {
+        f64 result = 0;
+        for (auto [add, mult] : std::views::zip(result_add_, result_mult_)) {
+            result = result * mult + add;
+        }
+        return result;
+    }
+};
+
+}

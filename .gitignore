@@ -1,0 +1,6 @@
+.venv
+.cache
+bin
+build
+data
+plots

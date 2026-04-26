@@ -1,0 +1,98 @@
+export module rte.calc;
+
+import std;
+import rte.types;
+
+export
+namespace rte::calc {
+
+[[nodiscard]]
+auto refractionCosine(f64 const curr_nu, f64 const curr_kappa, f64 const prev_kappa) -> f64 {
+    f64 const value = 1.0 - (curr_kappa / prev_kappa) * (curr_kappa / prev_kappa) * (1.0 - curr_nu * curr_nu);
+    return value >= 0.0 ? std::copysign(std::sqrt(value), curr_nu) : 0.0;
+}
+
+[[nodiscard]]
+auto pPolarizedReflection(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    return (prev_kappa * curr_nu - curr_kappa * prev_nu) / (prev_kappa * curr_nu + curr_kappa * prev_nu);
+}
+
+[[nodiscard]]
+auto sPolarizedReflection(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    return (curr_kappa * curr_nu - prev_kappa * prev_nu) / (curr_kappa * curr_nu + prev_kappa * prev_nu);
+}
+
+[[nodiscard]]
+auto pPolarizedTransmission(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    return (2.0 * prev_kappa * prev_nu) / (prev_kappa * curr_nu + curr_kappa * prev_nu);
+}
+
+[[nodiscard]]
+auto sPolarizedTransmission(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    return (2.0 * prev_kappa * prev_nu) / (curr_kappa * curr_nu + prev_kappa * prev_nu);
+}
+
+[[nodiscard]]
+auto pPolarizedReflection2(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    f64 r = pPolarizedReflection(curr_nu, curr_kappa, prev_nu, prev_kappa);
+    return r * r;
+}
+
+[[nodiscard]]
+auto sPolarizedReflection2(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    f64 r = sPolarizedReflection(curr_nu, curr_kappa, prev_nu, prev_kappa);
+    return r * r;
+}
+
+[[nodiscard]]
+auto pPolarizedTransmission2(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    f64 t = pPolarizedTransmission(curr_nu, curr_kappa, prev_nu, prev_kappa);
+    return prev_nu == 0.0 ? 0.0 : t * t * (curr_kappa * curr_nu) / (prev_kappa * prev_nu);
+}
+
+// TODO: probably rename / rewrite
+
+[[nodiscard]]
+auto sPolarizedTransmission2(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
+    f64 t = sPolarizedTransmission(curr_nu, curr_kappa, prev_nu, prev_kappa);
+    return prev_nu == 0.0 ? 0.0 : t * t * (curr_kappa * curr_nu) / (prev_kappa * prev_nu);
+}
+
+template <RandomGenerator R>
+[[nodiscard]]
+auto refractionChoice(f64 const curr_z, f64 const curr_nu, f64 const curr_mu, f64 const prev_z) -> bool {
+    return R::rand() < std::exp((curr_mu / curr_nu) * (prev_z - curr_z));
+}
+
+template <RandomGenerator R>
+[[nodiscard]]
+auto reflectionChoice(f64 const prev_nu, f64 const r) -> bool {
+    return prev_nu == 0.0 || R::rand() < r * r;
+}
+
+template <Type typeT, RandomGenerator R>
+[[nodiscard]]
+auto componentChangeChoice(PhaseFunction const& phase, f64 const curr_nu, f64 const rand_nu) -> bool {
+    using enum Type;
+    if constexpr (typeT == e1) {
+        return R::rand() < phase.p<e1, e2>()(curr_nu, rand_nu)
+            / (phase.p<e1, e1>()(curr_nu, rand_nu) + phase.p<e1, e2>()(curr_nu, rand_nu));
+    }
+    if constexpr (typeT == e2) {
+        return R::rand() < phase.p<e2, e1>()(curr_nu, rand_nu)
+            / (phase.p<e2, e1>()(curr_nu, rand_nu) + phase.p<e2, e2>()(curr_nu, rand_nu));
+    }
+}
+
+template <RandomGenerator R>
+[[nodiscard]]
+auto randomZ(f64 const curr_z, f64 const curr_nu, f64 const curr_mu, f64 const prev_z) -> f64 {
+    f64 k = (curr_mu / curr_nu) * (curr_z - prev_z);
+    return (k > 0.0 ? curr_z : prev_z) + (curr_nu / curr_mu) * std::log1p(R::rand() * std::expm1(-std::abs(k)));
+}
+
+template <Type typeT, RandomGenerator R>
+[[nodiscard]]
+auto randomNu(PhaseFunction const& phase, f64 const curr_nu) -> f64 { return phase.ppf<typeT>()(curr_nu, R::rand()); }
+
+}

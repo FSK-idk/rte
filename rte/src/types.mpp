@@ -1,0 +1,154 @@
+export module rte.types;
+
+import std;
+
+export
+namespace rte {
+
+using i64 = std::int64_t;
+using u64 = std::uint64_t;
+using f64 = std::double_t;
+
+enum class Type { e1, e2 };
+
+template <class T>
+concept RandomGenerator = requires() {
+    { T::rand() } -> std::same_as<f64>;
+};
+
+struct DefaultRandomGenerator {
+    [[nodiscard]]
+    static auto rand() -> f64 {
+        static thread_local std::mt19937_64 mt(std::random_device{}() ^ (std::hash<std::thread::id>{}(std::this_thread::get_id()) << 32));
+        static thread_local std::uniform_real_distribution<f64> rnd(0.0, 1.0);
+        return rnd(mt);
+    }
+};
+static_assert(RandomGenerator<DefaultRandomGenerator>);
+
+struct RaleighPhaseFunction {
+    template <Type typeT, Type typeU>
+    [[nodiscard]]
+    static auto p() {
+        using enum Type;
+        if constexpr (typeT == e1 && typeU == e1)      { return [](f64 const curr_nu, f64 const prev_nu) { return (2 * (1 - curr_nu * curr_nu) * (1 - prev_nu * prev_nu) + curr_nu * curr_nu * prev_nu * prev_nu) * 3 / 8; }; }
+        else if constexpr (typeT == e1 && typeU == e2) { return [](f64 const curr_nu, f64 const prev_nu) { return curr_nu * curr_nu * 3 / 8; }; }
+        else if constexpr (typeT == e2 && typeU == e1) { return [](f64 const curr_nu, f64 const prev_nu) { return prev_nu * prev_nu * 3 / 8; }; }
+        else if constexpr (typeT == e2 && typeU == e2) { return [](f64 const curr_nu, f64 const prev_nu) { return 3. / 8; }; }
+    }
+
+    template <Type typeT>
+    [[nodiscard]]
+    static auto ppf() {
+        if constexpr (typeT == Type::e1) {
+            return [](f64 const curr_nu, f64 const x) {
+                f64 coeff = -4 * (2 - curr_nu * curr_nu) / (3 * curr_nu * curr_nu - 2);
+                if (coeff > 0) {
+                    coeff = std::sqrt(coeff);
+                    return coeff * std::sin(std::asin(4 * (2 * x - 1) / ((2 - curr_nu * curr_nu) * coeff)) / 3);
+                }
+                else {
+                    coeff = -std::sqrt(-coeff);
+                    return coeff * std::sinh(std::asinh(4 * (2 * x - 1) / ((2 - curr_nu * curr_nu) * coeff)) / 3);
+                }
+            };
+        }
+        else if constexpr (typeT == Type::e2) { return [](f64 const curr_nu, f64 const x) { return 2 * std::sinh(std::asinh(2 * (2 * x - 1)) / 3); }; }
+    }
+};
+
+struct IsotropicPhaseFunction {
+    template <Type typeT, Type typeU>
+    [[nodiscard]] static auto p() { return [](f64 const curr_nu, f64 const prev_nu) { return 0.25; }; }
+    template <Type typeT>
+    [[nodiscard]] static auto ppf() { return [](f64 const curr_nu, f64 const x) { return 2 * x - 1; }; }
+};
+
+class EmissionFunction {
+public:
+    template <Type typeT>
+    [[nodiscard]]
+    auto j(this auto&& self) -> decltype(auto) {
+        if constexpr (typeT == Type::e1) { return std::forward_like<decltype(self)>(self.j1_); }
+        if constexpr (typeT == Type::e2) { return std::forward_like<decltype(self)>(self.j2_); }
+    }
+private:
+    std::function<f64(f64 const z, f64 const nu)> j1_;
+    std::function<f64(f64 const z, f64 const nu)> j2_;
+};
+
+class PhaseFunction {
+public:
+    template <Type typeT, Type typeU>
+    [[nodiscard]]
+    auto p(this auto&& self) -> decltype(auto) {
+        if constexpr (typeT == Type::e1 && typeU == Type::e1) { return std::forward_like<decltype(self)>(self.p11_); }
+        if constexpr (typeT == Type::e1 && typeU == Type::e2) { return std::forward_like<decltype(self)>(self.p12_); }
+        if constexpr (typeT == Type::e2 && typeU == Type::e1) { return std::forward_like<decltype(self)>(self.p21_); }
+        if constexpr (typeT == Type::e2 && typeU == Type::e2) { return std::forward_like<decltype(self)>(self.p22_); }
+    }
+    template <Type typeT>
+    [[nodiscard]]
+    auto ppf(this auto&& self) -> decltype(auto) {
+        if constexpr (typeT == Type::e1) { return std::forward_like<decltype(self)>(self.ppf1_); }
+        if constexpr (typeT == Type::e2) { return std::forward_like<decltype(self)>(self.ppf2_); }
+    }
+private:
+    std::function<f64(f64 const curr_nu, f64 const prev_nu)> p11_;
+    std::function<f64(f64 const curr_nu, f64 const prev_nu)> p12_;
+    std::function<f64(f64 const curr_nu, f64 const prev_nu)> p21_;
+    std::function<f64(f64 const curr_nu, f64 const prev_nu)> p22_;
+    std::function<f64(f64 const curr_nu, f64 const x)> ppf1_;
+    std::function<f64(f64 const curr_nu, f64 const x)> ppf2_;
+};
+
+class MediaSystem {
+public:
+    [[nodiscard]] auto z(this auto&& self)        -> decltype(auto) { return std::forward_like<decltype(self)>(self.z_); }
+    [[nodiscard]] auto kappa(this auto&& self)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.kappa_); }
+    [[nodiscard]] auto mu(this auto&& self)       -> decltype(auto) { return std::forward_like<decltype(self)>(self.mu_); }
+    [[nodiscard]] auto sigma(this auto&& self)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.sigma_); }
+    [[nodiscard]] auto phase(this auto&& self)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.phase_); }
+    [[nodiscard]] auto emission(this auto&& self) -> decltype(auto) { return std::forward_like<decltype(self)>(self.emission_); }
+
+    [[nodiscard]] auto z(this auto&& self, u64 i)        -> decltype(auto) { return std::forward_like<decltype(self)>(self.z_[i]); }
+    [[nodiscard]] auto kappa(this auto&& self, u64 i)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.kappa_[i]); }
+    [[nodiscard]] auto mu(this auto&& self, u64 i)       -> decltype(auto) { return std::forward_like<decltype(self)>(self.mu_[i]); }
+    [[nodiscard]] auto sigma(this auto&& self, u64 i)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.sigma_[i]); }
+    [[nodiscard]] auto phase(this auto&& self, u64 i)    -> decltype(auto) { return std::forward_like<decltype(self)>(self.phase_[i]); }
+    [[nodiscard]] auto emission(this auto&& self, u64 i) -> decltype(auto) { return std::forward_like<decltype(self)>(self.emission_[i]); }
+
+    [[nodiscard]]
+    auto index(f64 const z, f64 const nu) const -> u64 {
+        auto it = std::ranges::lower_bound(z_, z);
+        return it - z_.begin() + (*it == z && nu > 0);
+    }
+
+    [[nodiscard]]
+    auto isBoundary(f64 const curr_nu, f64 const prev_z) const -> bool {
+        return (curr_nu > 0 && prev_z == z_.front()) || (curr_nu < 0 && prev_z == z_.back());
+    }
+
+private:
+    std::vector<f64> z_;
+    std::vector<f64> kappa_;
+    std::vector<f64> mu_;
+    std::vector<f64> sigma_;
+    std::vector<PhaseFunction> phase_;
+    std::vector<EmissionFunction> emission_;
+};
+
+class BoundaryFunction {
+public:
+    template <Type typeT>
+    [[nodiscard]]
+    auto h(this auto&& self) -> decltype(auto) {
+        if constexpr (typeT == Type::e1) { return std::forward_like<decltype(self)>(self.h1_); }
+        if constexpr (typeT == Type::e2) { return std::forward_like<decltype(self)>(self.h2_); }
+    }
+private:
+    std::function<f64(f64 nu)> h1_;
+    std::function<f64(f64 nu)> h2_;
+};
+
+}

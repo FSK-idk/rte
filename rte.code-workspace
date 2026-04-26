@@ -1,0 +1,112 @@
+{
+    "folders": [
+        {
+            "path": ".",
+            "name": "rte",
+        },
+    ],
+    "settings": {
+        "clangd.arguments": [
+            "--clang-tidy",
+            "--header-insertion=never",
+            "--experimental-modules-support",
+            "--compile-commands-dir=build",
+        ],
+        "python.analysis.typeCheckingMode": "standard"
+    },
+    "tasks": {
+        "version": "2.0.0",
+        "tasks": [
+            // CLEAN BUILDS
+            {
+                "label": "clean builds",
+                "type": "shell",
+                "command": "lua ./scripts/clean.lua",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            // RTE LIBRARY
+            {
+                "label": "build: rte",
+                "type": "shell",
+                "command": "lua ./scripts/build.lua debug rte",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            // BASIC EXAMPLE
+            {
+                "label": "build example: basic",
+                "type": "shell",
+                "command": "lua ./scripts/build.lua debug basic",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            {
+                "label": "run example: basic",
+                "type": "shell",
+                "command": "./bin/debug/basic",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "dependsOn": ["build example: basic"], 
+                "problemMatcher": [],
+            },
+            // EXPT1 EXAMPLE
+            {
+                "label": "build example: expt1",
+                "type": "shell",
+                "command": "lua ./scripts/build.lua debug expt1",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            {
+                "label": "plot example: expt1",
+                "type": "shell",
+                "command": "./.venv/bin/python ./examples/expt1/scripts/plot.py",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "dependsOn": ["build example: expt1"], 
+                "problemMatcher": [],
+            },
+            // EXPT2 EXAMPLE
+            {
+                "label": "build example: expt2",
+                "type": "shell",
+                "command": "lua ./scripts/build.lua debug expt2",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            {
+                "label": "plot example: expt2",
+                "type": "shell",
+                "command": "./.venv/bin/python ./examples/expt2/scripts/plot.py",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "dependsOn": ["build example: expt2"], 
+                "problemMatcher": [],
+            },
+            // EXPT3 EXAMPLE
+            {
+                "label": "build example: expt3",
+                "type": "shell",
+                "command": "lua ./scripts/build.lua debug expt3",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "problemMatcher": [],
+            },
+            {
+                "label": "plot example: expt3",
+                "type": "shell",
+                "command": "./.venv/bin/python ./examples/expt3/scripts/plot.py",
+                "options": { "cwd": "${workspaceFolder:rte}" },
+                "presentation": { "clear": true },
+                "dependsOn": ["build example: expt3"], 
+                "problemMatcher": [],
+            },
+        ]
+    }
+}

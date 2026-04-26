@@ -1,0 +1,7 @@
+module;
+
+#include <boost/math/special_functions/expint.hpp>
+
+export module expint;
+
+export namespace boost::math { using boost::math::expint; }
