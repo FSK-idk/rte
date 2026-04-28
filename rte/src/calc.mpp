@@ -50,8 +50,6 @@ auto pPolarizedTransmission2(f64 const curr_nu, f64 const curr_kappa, f64 const 
     return prev_nu == 0.0 ? 0.0 : t * t * (curr_kappa * curr_nu) / (prev_kappa * prev_nu);
 }
 
-// TODO: probably rename / rewrite
-
 [[nodiscard]]
 auto sPolarizedTransmission2(f64 const curr_nu, f64 const curr_kappa, f64 const prev_nu, f64 const prev_kappa) -> f64 {
     f64 t = sPolarizedTransmission(curr_nu, curr_kappa, prev_nu, prev_kappa);
