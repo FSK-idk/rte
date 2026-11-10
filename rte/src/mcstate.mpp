@@ -67,7 +67,7 @@ struct MonteCarloState {
     [[nodiscard]] auto evalJ(f64 z, f64 nu)   const -> f64 { return system_.get().emission(currIndex()).template j<typeT>()(z, nu); }
 
     template <Type typeT>
-    [[nodiscard]] auto boundaryValue() const -> f64 { return boundary_.get().h<typeT>()(currNu()); }
+    [[nodiscard]] auto boundaryValue() const -> f64 { return boundary_.get().h<typeT>()(prevNu()); }
 
     template <Type typeT>
     [[nodiscard]] auto polarizedReflection()   const -> f64 {
